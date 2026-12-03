@@ -29,6 +29,9 @@ public class AssetCalendar extends BaseEntity {
     @Column(name = "asset_id", nullable = false)
     private UUID assetId;
 
+    @Column(nullable = false)
+    private String name;
+
     @Column(nullable = false, length = 2048)
     private String url;
 

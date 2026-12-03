@@ -23,4 +23,7 @@ public class Asset {
 
     @Column(name = "host_id", nullable = false)
     private UUID hostId;
+
+    @Column(nullable = false)
+    private String name;
 }

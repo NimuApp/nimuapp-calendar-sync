@@ -4,6 +4,7 @@ import com.nimuapp.calendar.sync.application.port.input.CalendarSyncInputPort;
 import com.nimuapp.calendar.sync.application.port.output.CalendarFeedOutPort;
 import com.nimuapp.calendar.sync.application.port.output.CalendarOutPort;
 import com.nimuapp.calendar.sync.application.port.output.PropertyLockOutPort;
+import com.nimuapp.calendar.sync.application.port.output.SyncNotificationOutPort;
 import com.nimuapp.calendar.sync.domain.CalendarEvent;
 import com.nimuapp.calendar.sync.domain.CalendarSyncResult;
 import com.nimuapp.calendar.sync.domain.CalendarToSync;
@@ -58,18 +59,20 @@ public class CalendarSyncUseCase implements CalendarSyncInputPort {
     private final PropertyLockOutPort propertyLockOutPort;
     private final CalendarSourceResolver calendarSourceResolver;
     private final CalendarSyncProperties properties;
+    private final SyncNotificationOutPort syncNotificationOutPort;
 
     @Override
     public void sync(SyncRequest request) {
+        CalendarSyncStatus status;
         if (request.isProperty()) {
-            syncProperty(request.assetId());
-            return;
-        }
-        if (!calendarOutPort.claimCalendar(request.calendarId(), staleLimit())) {
+            status = syncProperty(request.assetId());
+        } else if (calendarOutPort.claimCalendar(request.calendarId(), staleLimit())) {
+            status = syncCalendar(request.calendarId());
+        } else {
             log.info("Calendar {} is not pending (already synced or being synced), the message is skipped", request.calendarId());
             return;
         }
-        syncCalendar(request.calendarId());
+        notifyFinished(request, status);
     }
 
     @Override
@@ -88,13 +91,30 @@ public class CalendarSyncUseCase implements CalendarSyncInputPort {
         } else {
             calendarOutPort.failCalendar(request.calendarId(), NOT_SYNCED);
         }
+        notifyFinished(request, CalendarSyncStatus.FAILED);
     }
 
-    /** The calendars of the property are synced one after the other; the property is left with the worst result. */
-    private void syncProperty(UUID assetId) {
+    /** Push notification to the user who asked for it; a notification that fails never fails the sync. */
+    private void notifyFinished(SyncRequest request, CalendarSyncStatus status) {
+        if (status == null || !request.isNotified()) {
+            return;
+        }
+        try {
+            syncNotificationOutPort.notifyFinished(request, status);
+        } catch (RuntimeException exception) {
+            log.error("The sync of asset {} could not be notified to user {}", request.assetId(), request.requestedBy(),
+                    exception);
+        }
+    }
+
+    /**
+     * The calendars of the property are synced one after the other; the property is left with the worst result,
+     * which is returned (null if the message was skipped).
+     */
+    private CalendarSyncStatus syncProperty(UUID assetId) {
         if (!calendarOutPort.claimProperty(assetId, staleLimit())) {
             log.info("Property {} is not pending (already synced or being synced), the message is skipped", assetId);
-            return;
+            return null;
         }
         for (UUID calendarId : calendarOutPort.findPendingCalendarIds(assetId)) {
             if (calendarOutPort.claimCalendar(calendarId, staleLimit())) {
@@ -111,6 +131,7 @@ public class CalendarSyncUseCase implements CalendarSyncInputPort {
                 : CalendarSyncStatus.SUCCESS;
         calendarOutPort.savePropertyResult(assetId, status, propertyMessage(failed, partial));
         log.info("Property {} synced: {} calendar(s), {} failed, {} partial", assetId, statuses.size(), failed, partial);
+        return status;
     }
 
     private static String propertyMessage(long failed, long partial) {
@@ -127,23 +148,21 @@ public class CalendarSyncUseCase implements CalendarSyncInputPort {
         return message.isEmpty() ? null : message.toString();
     }
 
-    /** The calendar is already IN_PROGRESS (claimed by this delivery). */
-    private void syncCalendar(UUID calendarId) {
+    /** The calendar is already IN_PROGRESS (claimed by this delivery). Returns its result, null if it was deleted. */
+    private CalendarSyncStatus syncCalendar(UUID calendarId) {
         Optional<CalendarToSync> found = calendarOutPort.findCalendar(calendarId);
         if (found.isEmpty()) {
             log.info("Calendar {} was deleted before its sync", calendarId);
-            return;
+            return null;
         }
         CalendarToSync calendar = found.get();
         try {
             UUID guestId = guestId();
             if (!calendar.assetActive()) {
-                saveFailed(calendar, "The property is not active");
-                return;
+                return saveFailed(calendar, "The property is not active");
             }
             if (!calendarOutPort.hasValidSubscription(calendar.hostId())) {
-                saveFailed(calendar, "The subscription of the host is not active");
-                return;
+                return saveFailed(calendar, "The subscription of the host is not active");
             }
             CalendarSourceStrategy strategy = calendarSourceResolver.resolve(calendar.source());
             List<CalendarEvent> events = calendarFeedOutPort.download(calendar.url());
@@ -157,8 +176,9 @@ public class CalendarSyncUseCase implements CalendarSyncInputPort {
                             + "{} ignored, {} failed", calendar.id(), calendar.source(), result.getCreated(),
                     result.getUpdated(), result.getCancelled(), result.getRestored(), result.getUnchanged(),
                     result.getIgnored(), result.getFailed().size());
+            return result.getStatus();
         } catch (CalendarSyncException exception) {
-            saveFailed(calendar, exception.getMessage());
+            return saveFailed(calendar, exception.getMessage());
         }
     }
 
@@ -172,9 +192,10 @@ public class CalendarSyncUseCase implements CalendarSyncInputPort {
     }
 
     /** Nothing of the calendar is changed; its rentals stay as they are. */
-    private void saveFailed(CalendarToSync calendar, String message) {
+    private CalendarSyncStatus saveFailed(CalendarToSync calendar, String message) {
         log.warn("Calendar {} ({}) not synced: {}", calendar.id(), calendar.source(), message);
         calendarOutPort.saveCalendarResult(calendar.id(), CalendarSyncStatus.FAILED, message, null);
+        return CalendarSyncStatus.FAILED;
     }
 
     private CalendarSyncResult syncReservations(CalendarToSync calendar, CalendarSourceStrategy strategy,

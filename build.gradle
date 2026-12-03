@@ -31,6 +31,7 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 	implementation 'com.google.cloud.sql:postgres-socket-factory:1.28.1'
 	implementation 'org.mnode.ical4j:ical4j:4.2.5'
+	implementation 'com.google.firebase:firebase-admin:9.9.0'
 	compileOnly 'org.projectlombok:lombok'
 	runtimeOnly 'org.postgresql:postgresql'
 	annotationProcessor 'org.projectlombok:lombok'

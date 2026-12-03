@@ -9,7 +9,9 @@ Sincroniza los calendarios externos (links iCal de Airbnb, Vrbo, Booking.com) co
 
 ## Flujo
 
-1. nimuapp-api deja el calendario (o la propiedad) en `PENDING` y publica `{"assetId": "...", "calendarId": "..."}` en el topic de calendarios. Sin `calendarId`, se sincronizan todos los calendarios de la propiedad que estén en `PENDING`.
+1. nimuapp-api deja el calendario (o la propiedad y todos sus calendarios) en `PENDING` y publica `{"assetId": "...", "calendarId": "...", "trigger": "..."}` en el topic de calendarios.
+   - Sin `calendarId`, se sincronizan todos los calendarios de la propiedad que estén en `PENDING`.
+   - `trigger` dice quién la pidió: `AUTO` (al abrir la app, una vez al día por propiedad), `MANUAL` (el usuario sincroniza la propiedad) o `LINK` (un calendario conectado, con link cambiado o sincronizado con su botón).
 2. Pub/Sub entrega el mensaje a `POST /pub-sub/push`.
 3. El servicio reclama el trabajo con un update condicional (`PENDING` → `IN_PROGRESS`). Si llega dos veces, la segunda entrega se descarta.
 4. Descarga el calendario sin bloquear nada.
@@ -17,6 +19,16 @@ Sincroniza los calendarios externos (links iCal de Airbnb, Vrbo, Booking.com) co
 6. Guarda el resultado (`SUCCESS`, `PARTIAL` o `FAILED`), el mensaje y el detalle (`last_sync_result`).
 
 Las tablas son de nimuapp-api, que las crea y modifica. Este servicio no toca el esquema (`ddl-auto: none`).
+
+## Notificaciones push
+
+Cuando termina una sincronización pedida por un usuario (todas menos la automática), se le notifica a `requestedBy`, igual que las notificaciones de nimuapp-api y nimuapp-cronjob:
+
+- Solo si tiene activadas las notificaciones `RESERVATION`.
+- En su idioma (`messages_en` / `messages_es`). El texto depende del resultado (`SUCCESS`, `PARTIAL` o `FAILED`, también cuando falla en el último reintento).
+- Se guarda en la tabla `notification` (tipo `ACTIVITY`, acción `ASSET_CALENDAR`, `entity_id` = la propiedad) y se envía a su dispositivo (`fcm_token`).
+- Si la notificación falla, la sincronización no se afecta; solo queda en el log.
+- Credenciales de Firebase: el secret `firebase-service-account`, montado en `/secret/firebase-service-account` como en nimuapp-cronjob. Sin él, el servicio sincroniza igual pero no envía notificaciones push.
 
 ## Errores y reintentos
 

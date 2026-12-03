@@ -48,6 +48,7 @@ steps:
         --cpu=1 \
         --add-cloudsql-instances=$PROJECT_ID:$_REGION:nimuapp-db \
         --set-env-vars=SPRING_PROFILES_ACTIVE=$_PROFILE,NIMU_CALENDARS_GUESTUSERID="841ed5f7-4da8-467e-b03f-48ce4e562dde" \
+        --update-secrets=/secret/firebase-service-account=firebase-service-account:latest \
         --update-secrets=DB_CONN_URL=db-url:latest \
         --update-secrets=DB_USER=db-username:latest \
         --update-secrets=DB_PASSWORD=db-password:latest \
