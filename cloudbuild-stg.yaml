@@ -1,0 +1,57 @@
+# cloudbuild.yaml
+substitutions:
+  _REGION: "us-central1"
+  _REPO: "nimuapp-images"
+  _SERVICE: "nimuapp-calendar-sync"
+  _PROFILE: "stg"
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+steps:
+# Paso 1: Compilar el proyecto con Gradle
+- name: eclipse-temurin:21
+  entrypoint: bash
+  args:
+    - -c
+    - chmod +x gradlew && ./gradlew clean build
+  id: 'Build with Gradle'
+
+# Paso 2: Construir la imagen de Docker
+- name: 'gcr.io/cloud-builders/docker'
+  args: ['build', '--tag=${_REGION}-docker.pkg.dev/$PROJECT_ID/$_REPO/$_SERVICE:${BUILD_ID}', '.']
+  id: 'Build Docker Image'
+
+# Paso 3: Publicar la imagen de Docker en Artifact Registry
+- name: 'gcr.io/cloud-builders/docker'
+  args: ['push', '${_REGION}-docker.pkg.dev/$PROJECT_ID/$_REPO/$_SERVICE:${BUILD_ID}']
+  id: 'Push to Artifact Registry'
+
+# Paso 4: Desplegar la nueva imagen en Cloud Run
+# Concurrencia 4: cada sincronización usa hasta 2 conexiones a la base (pool de 10)
+- name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+  entrypoint: 'bash'
+  args:
+    - '-c'
+    - |
+      set -e
+      echo "Deploying to Cloud Run..."
+      gcloud run deploy $_SERVICE \
+        --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/$_REPO/$_SERVICE:${BUILD_ID} \
+        --region=$_REGION \
+        --platform=managed \
+        --min-instances=0 \
+        --max-instances=2 \
+        --concurrency=4 \
+        --timeout=600 \
+        --memory=512Mi \
+        --cpu=1 \
+        --add-cloudsql-instances=$PROJECT_ID:$_REGION:nimuapp-db \
+        --set-env-vars=SPRING_PROFILES_ACTIVE=$_PROFILE,NIMU_CALENDARS_GUESTUSERID="841ed5f7-4da8-467e-b03f-48ce4e562dde" \
+        --update-secrets=DB_CONN_URL=db-url:latest \
+        --update-secrets=DB_USER=db-username:latest \
+        --update-secrets=DB_PASSWORD=db-password:latest \
+        --no-allow-unauthenticated \
+        --quiet
+      echo "Deployment completed successfully!"
+  id: 'Deploy to Cloud Run'
