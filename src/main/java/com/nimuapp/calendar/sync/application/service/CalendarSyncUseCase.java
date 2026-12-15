@@ -237,7 +237,7 @@ public class CalendarSyncUseCase implements CalendarSyncInputPort {
                 result.addFailed(event, OVERLAP);
                 return;
             }
-            calendarOutPort.createRental(new NewRental(calendar.assetId(), calendar.id(), event.uid(), guestId,
+            calendarOutPort.createRental(new NewRental(calendar.assetId(), calendar.id(), event.uid(), calendar.source(), guestId,
                     strategy.guestName(event), event.dateFrom(), event.dateTo(),
                     isInProgress(event.dateFrom(), event.dateTo(), today) ? RentalStatus.ACTIVE : RentalStatus.DRAFT));
             result.setCreated(result.getCreated() + 1);
@@ -247,7 +247,7 @@ public class CalendarSyncUseCase implements CalendarSyncInputPort {
         SyncedRental rental = found.get();
         if (rental.calendarId() == null) {
             // Its calendar was deleted and the link connected again: it is linked back
-            calendarOutPort.linkRental(rental.id(), calendar.id());
+            calendarOutPort.linkRental(rental.id(), calendar.id(), calendar.source());
         } else if (!rental.calendarId().equals(calendar.id())) {
             // Imported from another calendar of the property, that calendar keeps it updated
             result.setUnchanged(result.getUnchanged() + 1);

@@ -1,6 +1,7 @@
 package com.nimuapp.calendar.sync.infrastructure.output.repository.entity;
 
 import com.nimuapp.calendar.sync.common.infrastructure.output.repository.entity.BaseEntity;
+import com.nimuapp.calendar.sync.domain.enums.CalendarSource;
 import com.nimuapp.calendar.sync.domain.enums.RentalPlatform;
 import com.nimuapp.calendar.sync.domain.enums.RentalStatus;
 import jakarta.persistence.Column;
@@ -67,6 +68,11 @@ public class Rental extends BaseEntity {
     /** UID of the reservation in the external calendar (iCal). */
     @Column(name = "external_uid")
     private String externalUid;
+
+    /** Platform of the calendar it was imported from; kept when the calendar is deleted. Null if created in the app. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "source", length = 20)
+    private CalendarSource source;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

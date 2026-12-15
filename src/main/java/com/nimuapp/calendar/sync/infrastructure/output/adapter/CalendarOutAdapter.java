@@ -5,6 +5,7 @@ import com.nimuapp.calendar.sync.domain.CalendarSyncResult;
 import com.nimuapp.calendar.sync.domain.CalendarToSync;
 import com.nimuapp.calendar.sync.domain.NewRental;
 import com.nimuapp.calendar.sync.domain.SyncedRental;
+import com.nimuapp.calendar.sync.domain.enums.CalendarSource;
 import com.nimuapp.calendar.sync.domain.enums.CalendarSyncStatus;
 import com.nimuapp.calendar.sync.domain.enums.RentalPlatform;
 import com.nimuapp.calendar.sync.domain.enums.RentalStatus;
@@ -227,6 +228,7 @@ public class CalendarOutAdapter implements CalendarOutPort {
                 .mediaToken(generateToken())
                 .calendarId(newRental.calendarId())
                 .externalUid(newRental.externalUid())
+                .source(newRental.source())
                 .status(newRental.status())
                 .build();
         rental.created(now);
@@ -248,9 +250,10 @@ public class CalendarOutAdapter implements CalendarOutPort {
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void linkRental(UUID rentalId, UUID calendarId) {
+    public void linkRental(UUID rentalId, UUID calendarId, CalendarSource source) {
         Rental rental = getRental(rentalId);
         rental.setCalendarId(calendarId);
+        rental.setSource(source);
         rental.updated(LocalDateTime.now());
         rentalRepository.save(rental);
     }
