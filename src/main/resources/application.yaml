@@ -15,7 +15,7 @@ spring:
     open-in-view: false
     # The tables belong to nimuapp-api (it creates and changes them), this service never touches the schema
     hibernate:
-      ddl-auto: none
+      ddl-auto: validate
     properties:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
