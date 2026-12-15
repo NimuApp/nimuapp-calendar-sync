@@ -4,6 +4,7 @@ import com.nimuapp.calendar.sync.domain.CalendarSyncResult;
 import com.nimuapp.calendar.sync.domain.CalendarToSync;
 import com.nimuapp.calendar.sync.domain.NewRental;
 import com.nimuapp.calendar.sync.domain.SyncedRental;
+import com.nimuapp.calendar.sync.domain.enums.CalendarSource;
 import com.nimuapp.calendar.sync.domain.enums.CalendarSyncStatus;
 import com.nimuapp.calendar.sync.domain.enums.RentalStatus;
 
@@ -64,7 +65,7 @@ public interface CalendarOutPort {
 
     void createRental(NewRental rental);
 
-    void linkRental(UUID rentalId, UUID calendarId);
+    void linkRental(UUID rentalId, UUID calendarId, CalendarSource source);
 
     void updateRental(UUID rentalId, LocalDate dateFrom, LocalDate dateTo, RentalStatus status);
 }
