@@ -1,0 +1,27 @@
+server:
+  port: ${PORT:8080}
+spring:
+  application:
+    name: nimuapp-calendar-sync
+  datasource:
+    url: ${DB_CONN_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      # Each sync uses up to 2 connections (one holds the lock of the property), so this covers the Cloud Run concurrency
+      maximum-pool-size: 10
+  jpa:
+    open-in-view: false
+    # The tables belong to nimuapp-api (it creates and changes them), this service never touches the schema
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+  session:
+    store-type: none
+  servlet:
+    session:
+      persistent: false
+      tracking-modes: none
